@@ -431,14 +431,33 @@ export function VideoEditor() {
     }
     return false
   }, [pushUndo])
-  const splitAudioAt = React.useCallback((a: AudioClip, t: number): boolean => {
+
+  
+  const splitOverlayAt = React.useCallback((o: OverlayClip, t: number): boolean => {
+    const local = t - o.offset
+    const seg = oSeg(o)
+    if (local <= 0.04 || local >= seg - 0.04) return false
+    const cut = o.in + local * o.speed
+    pushUndo()
+    setOverlays((p) => p.flatMap((x) => x.uid === o.uid ? [
+      { ...x, out: cut },
+      { ...x, uid: uid(), in: cut, offset: t }
+    ] : [x]))
+    return true
+  }, [pushUndo])
+
+    const splitAudioAt = React.useCallback((a: AudioClip, t: number): boolean => {
     const local = t - a.offset
     if (local <= 0.04 || local >= aDur(a) - 0.04) return false
     const cut = a.in + local
     pushUndo()
-    setAudio((p) => p.flatMap((x) => x.uid === a.uid ? [{ ...x, out: cut }, { ...x, uid: uid(), in: cut, offset: t }] : [x]))
+    setAudio((p) => p.flatMap((x) => x.uid === a.uid ? [
+      { ...x, out: cut },
+      { ...x, uid: uid(), in: cut, offset: t }
+    ] : [x]))
     return true
   }, [pushUndo])
+
   const splitAtPlayhead = React.useCallback(() => {
     if (splitVideoAt(playheadRef.current)) toast.success('แยกคลิปที่ playhead แล้ว')
     else toast.error('วาง playhead กลางคลิปก่อนแยก')
@@ -488,11 +507,14 @@ export function VideoEditor() {
   const fitMusic = React.useCallback(() => {
     const target = selA ?? audioRef.current[0]
     if (!target) { toast.error('เพิ่มเพลงก่อน'); return }
-    if (totalRef.current <= target.offset) { toast.error('เพลงเริ่มหลังจบวิดีโอ'); return }
+    // คำนวณความยาว V1 (video track หลัก)
+    const videoDuration = clips.reduce((s, c) => s + segDur(c), 0)
+    if (videoDuration <= 0) { toast.error('ไม่มีคลิปวิดีโอ'); return }
+    if (videoDuration <= target.offset) { toast.error('เพลงเริ่มหลังจบวิดีโอ'); return }
     pushUndo()
-    setAudio((p) => p.map((a) => a.uid === target.uid ? { ...a, out: clamp(a.in + (totalRef.current - a.offset), a.in + 0.1, a.duration) } : a))
+    setAudio((p) => p.map((a) => a.uid === target.uid ? { ...a, out: clamp(a.in + (videoDuration - a.offset), a.in + 0.1, a.duration) } : a))
     toast.success('ตัดเพลงให้พอดีความยาววิดีโอแล้ว')
-  }, [selA, pushUndo])
+  }, [selA, pushUndo, clips])
   const loopMusic = React.useCallback(() => {
     const target = selA ?? audioRef.current[0]
     if (!target) { toast.error('เพิ่มเพลงก่อน'); return }
@@ -874,18 +896,30 @@ export function VideoEditor() {
   }
   const onTlUp = () => { scrubRef.current = false; endTrim(); endMoveAudio(); endMoveOverlay(); endMoveText(); rangeRef.current = null }
 
-  const onClipClick = (e: React.MouseEvent, kind: 'v' | 'a', id: string) => {
+  const onClipClick = (e: React.MouseEvent, kind: 'v' | 'a' | 'o', id: string) => {
     e.stopPropagation()
     if (toolRef.current === 'blade') {
       const sc = tlScrollRef.current
       if (!sc) return
       const rect = sc.getBoundingClientRect()
       const t = (e.clientX - rect.left + sc.scrollLeft - 8) / zoom
-      if (kind === 'v') { if (splitVideoAt(t)) toast.success('ตัดคลิปที่จุดคลิกแล้ว'); else toast.error('คลิกกลางคลิปก่อนตัด') }
-      else { const a = audioRef.current.find((x) => x.uid === id); if (a && splitAudioAt(a, t)) toast.success('ตัดเพลงที่จุดคลิกแล้ว'); else toast.error('คลิกกลางแถบเพลงก่อนตัด') }
+      if (kind === 'v') { 
+        if (splitVideoAt(t)) toast.success('ตัดคลิปที่จุดคลิกแล้ว'); 
+        else toast.error('คลิกกลางคลิปก่อนตัด') 
+      } else if (kind === 'a') { 
+        const a = audioRef.current.find((x) => x.uid === id)
+        if (a && splitAudioAt(a, t)) toast.success('ตัดเพลงที่จุดคลิกแล้ว'); 
+        else toast.error('คลิกกลางแถบเพลงก่อนตัด') 
+      } else if (kind === 'o') {
+        const o = overlaysRef.current.find((x) => x.uid === id)
+        if (o && splitOverlayAt(o, t)) toast.success('ตัดเลเยอร์แทรกที่จุดคลิกแล้ว');
+        else toast.error('คลิกกลางแถบเลเยอร์แทรกก่อนตัด')
+      }
       return
     }
-    if (kind === 'v') { clearSel(); setSelected(id) } else { clearSel(); setSelectedAudio(id) }
+    if (kind === 'v') { clearSel(); setSelected(id) } 
+    else if (kind === 'a') { clearSel(); setSelectedAudio(id) }
+    else if (kind === 'o') { clearSel(); setSelectedOverlay(id) }
   }
 
   const [dragUid, setDragUid] = React.useState<string | null>(null)
@@ -1159,12 +1193,12 @@ export function VideoEditor() {
               {uploading ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <FolderInput className="h-3.5 w-3.5" />}
               Import Media
             </button>
-            <input ref={mediaInputRef} type="file" multiple className="hidden" accept="video/*,image/*,audio/*,.mp4,.webm,.mov,.mkv,.avi,.jpg,.jpeg,.png,.webp,.mp3,.wav,.flac,.ogg,.m4a,.aac" onChange={(e) => void onImportMedia(e.target.files)} />
+            <input ref={mediaInputRef} type="file" multiple className="hidden" accept="audio/*,.mp3,.wav,.flac,.ogg,.m4a,.aac" onChange={(e) => void onImportMedia(e.target.files)} />
             <div className="relative">
               <Search className="pointer-events-none absolute left-2 top-1/2 h-3 w-3 -translate-y-1/2 text-[#8b96ab]" />
               <input value={libQuery} onChange={(e) => setLibQuery(e.target.value)} placeholder="ค้นหา..." className="h-7 w-full rounded-md border border-[#232c3d] bg-[#0a0d13] pl-6 pr-2 text-[11px] outline-none focus:border-[#ffb020]" />
             </div>
-            <p className="mt-1.5 text-[9px] leading-relaxed text-[#8b96ab]">ลากคลิปไปวางบนแทร็ก V2+ เพื่อแทรกซ้อนทับ · ลากเพลงลงแทร็ก A ได้เลย</p>
+            <p className="mt-1.5 text-[9px] leading-relaxed text-[#8b96ab]">Import ได้เฉพาะเพลง/เสียง · คลิปวิดีโอใช้จากคลังมีเดีย (สร้างจากหน้าสร้างคลิป)</p>
           </div>
           <div className="min-w-0 flex-1 space-y-1 overflow-y-auto overflow-x-hidden p-2">
             {libLoading ? (
@@ -1394,7 +1428,7 @@ export function VideoEditor() {
                       const w = Math.max(oSeg(o) * zoom, 24); const isSel = o.uid === selectedOverlay
                       return (
                         <div key={o.uid} data-clip onPointerDown={(e) => startMoveOverlay(e, o)} onPointerMove={moveOverlay} onPointerUp={endMoveOverlay}
-                          onClick={(e) => { e.stopPropagation(); clearSel(); setSelectedOverlay(o.uid) }}
+                          onClick={(e) => onClipClick(e, 'o', o.uid)}
                           className="absolute top-1 h-12 cursor-move overflow-hidden rounded-md border-2"
                           style={{ left: o.offset * zoom, width: w, borderColor: isSel ? C.cyan : '#35e0ff55', boxShadow: isSel ? `0 0 0 1px ${C.cyan}` : undefined, backgroundImage: o.thumb ? `linear-gradient(180deg,#10151fbb,#10151f88),url(${o.thumb})` : undefined, backgroundSize: 'auto 100%', backgroundRepeat: 'repeat-x', backgroundColor: '#12202c' }}>
                           <div className="pointer-events-none flex h-full flex-col justify-between p-1">

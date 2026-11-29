@@ -936,13 +936,10 @@ async def upload_media(files: list[_rtUploadFile] = _rtFile(...)) -> dict:
         dest: Path | None = None
         kind: str | None = None
 
-        if ext in _RT_VIDEO_EXT:
-            kind = "video"
-            dest = videos_dir / f"{stem}_{uid8}{ext}"
-        elif ext in _RT_IMAGE_EXT:
-            kind = "image"
-            raw_path = videos_dir / f"{stem}_{uid8}{ext}"
-            dest = videos_dir / f"{stem}_{uid8}_still.mp4"
+        if ext in _RT_VIDEO_EXT or ext in _RT_IMAGE_EXT:
+            # ปิดการ import video/image ชั่วคราว (ลด bug playback)
+            skipped.append({"name": original, "reason": "import video/รูปปิดชั่วคราว — ใช้คลิปจากคลังมีเดียแทน"})
+            continue
         elif ext in _RT_AUDIO_EXT:
             kind = "audio"
             dest = audio_dir / f"{stem}_{uid8}{ext}"
@@ -965,9 +962,9 @@ async def upload_media(files: list[_rtUploadFile] = _rtFile(...)) -> dict:
                         "-framerate", "30",
                         "-t", str(_RT_STILL_SECONDS),
                         "-i", str(raw_path),
-                        "-vf", "scale=trunc(iw/2)*2:trunc(ih/2)*2,format=yuv420p",
-                        "-c:v", "libx264",
-                        "-pix_fmt", "yuv420p",
+                        "-vf", "scale=trunc(iw/2)*2:trunc(ih/2)*2,format=rgba",
+                        "-c:v", "libx264rgb",
+                        "-pix_fmt", "rgba",
                         "-crf", "18",
                         str(dest),
                     ],
@@ -1418,7 +1415,7 @@ def render_timeline(payload: RenderTimelinePayload) -> dict:
             f"fps={fps}:round=near",
             f"scale={scale_w}:-2",
             "setsar=1",
-            "format=yuva420p",
+            "format=rgba",
         ]
         if o_fi > 0.001:
             ov_parts.append(f"fade=t=in:st=0:d={o_fi}:alpha=1")
@@ -1427,7 +1424,7 @@ def render_timeline(payload: RenderTimelinePayload) -> dict:
         filters.append(",".join(ov_parts) + f"[ov{k}]")
         filters.append(
             f"{video_map}[ov{k}]overlay=x={o_x}*main_w-overlay_w/2:y={o_y}*main_h-overlay_h/2:"
-            f"enable='between(t,{o_off},{o_off + o_seg})'[vx{k}]"
+            f"format=auto:enable='between(t,{o_off},{o_off + o_seg})'[vx{k}]"
         )
         video_map = f"[vx{k}]"
 

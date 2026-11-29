@@ -12,6 +12,7 @@
  */
 
 import * as React from 'react'
+import Link from 'next/link'
 import {
   AlertCircle,
   Film,
@@ -21,6 +22,7 @@ import {
   Merge,
   Music,
   Play,
+  Scissors,
   Sparkles,
   Trash2,
   Upload,
@@ -1196,12 +1198,21 @@ export function ShortFilmStudio() {
       {/* Header + shared settings */}
       <Card className="shadow-lg">
         <CardHeader className="border-b border-border bg-card/60 backdrop-blur">
-          <CardTitle className="flex items-center gap-3 text-xl">
-            <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-primary/10 text-primary">
-              <Film className="h-5 w-5" />
-            </span>
-            สร้างหนังสั้น
-          </CardTitle>
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <CardTitle className="flex items-center gap-3 text-xl">
+              <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-primary/10 text-primary">
+                <Film className="h-5 w-5" />
+              </span>
+              สร้างหนังสั้น
+            </CardTitle>
+            <Link
+              href="/editor"
+              className="inline-flex h-9 items-center gap-2 rounded-md bg-[#ffb020] px-3 text-sm font-semibold text-[#1a1209] transition-colors hover:bg-[#ffc44d]"
+            >
+              <Scissors className="h-4 w-4" />
+              ตัดต่อวิดีโอ
+            </Link>
+          </div>
           <p className="text-sm text-muted-foreground">
             วาง 4 ฉาก กดเพิ่มเข้าคิวเรียงกัน — ฉากไหนส่งก่อนได้คิวก่อน · เสร็จแล้วรวมเป็นคลิปเดียว
           </p>

@@ -23,6 +23,7 @@ import {
   Loader2,
   Play,
   RefreshCw,
+  Scissors,
   Search,
   Trash2,
   X,
@@ -505,6 +506,17 @@ export function MediaGallery() {
                 </option>
               ))}
             </select>
+
+            {!isPickMode && (
+              <Button
+                size="sm"
+                className="bg-[#ffb020] font-semibold text-[#1a1209] hover:bg-[#ffc44d]"
+                onClick={() => router.push('/editor')}
+              >
+                <Scissors className="mr-2 h-4 w-4" />
+                ตัดต่อวิดีโอ
+              </Button>
+            )}
 
             {!isPickMode && (
               <Button variant={selectionMode ? 'default' : 'outline'} size="sm" onClick={() => (selectionMode ? exitSelectionMode() : setSelectionMode(true))}>

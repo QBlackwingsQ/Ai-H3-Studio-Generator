@@ -26,6 +26,7 @@ import {
 } from 'lucide-react'
 
 import { cn } from '@/lib/utils'
+import { Scissors } from 'lucide-react'
 
 const NAV_ITEMS = [
   { href: '/', label: 'แดชบอร์ด', icon: LayoutDashboard },
@@ -34,6 +35,7 @@ const NAV_ITEMS = [
   { href: '/projects', label: 'โปรเจค', icon: FolderOpen },
   { href: '/history', label: 'ประวัติ', icon: History },
   { href: '/media', label: 'มีเดีย', icon: ImageIcon },
+  { href: '/editor', label: 'ตัดต่อวิดีโอ', icon: Scissors },
   { href: '/frames', label: 'เฟรม', icon: Images },
   { href: '/settings', label: 'ตั้งค่า', icon: Settings },
 ] as const
@@ -115,7 +117,7 @@ export function Sidebar({ onClose, onNavigate }: SidebarProps) {
       {/* เวอร์ชัน */}
       <div className="border-t border-sidebar-border px-4 py-3">
         <p className="text-[11px] text-muted-foreground">
-          Dev. By{" "}
+          Version 2.0 Dev. By{" "}
           <a
             href="https://www.facebook.com/tonlikeit"
             target="_blank"

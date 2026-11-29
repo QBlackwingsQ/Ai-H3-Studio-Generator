@@ -596,6 +596,47 @@ export async function sendFrameToComfyUI(
   })
 }
 
+
+/**
+ * ========================================
+ * Frame Interpolation API (ffmpeg minterpolate)
+ * ========================================
+ * เพิ่ม FPS ของวิดีโอด้วย optical flow
+ */
+
+export interface InterpolateVideoPayload {
+  path: string
+  multiplier?: number
+  encoder?: 'cpu' | 'gpu'
+}
+
+export interface InterpolateVideoResponse {
+  status: string
+  output_path: string
+  video_path: string
+  thumbnail_path: string | null
+  fps_before: number
+  fps_after: number
+  frame_count: number | null
+  multiplier: number
+  engine: string
+}
+
+export async function interpolateVideo(
+  payload: InterpolateVideoPayload,
+  timeoutMs = 900000
+): Promise<InterpolateVideoResponse> {
+  return apiFetch<InterpolateVideoResponse>(
+    '/api/media/interpolate',
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    },
+    timeoutMs
+  )
+}
+
 /**
  * ========================================
  * Frame URL Helper
@@ -740,4 +781,255 @@ export async function enhancePrompt(
     },
     timeoutMs
   )
+}
+
+/**
+ * ========================================
+ * Timeline Render API (หน้าตัดต่อ /editor)
+ * ========================================
+ */
+export interface RenderTimelineClip {
+  path: string
+  start: number
+  end: number
+  speed: number
+  volume: number
+  fade_in: number
+  fade_out: number
+  crop_x?: number
+  crop_y?: number
+  crop_w?: number
+  crop_h?: number
+}
+
+export interface RenderTextInput {
+  text: string
+  font?: string
+  size?: number
+  color?: string
+  bold?: boolean
+  italic?: boolean
+  underline?: boolean
+  outline_w?: number
+  shadow?: number
+  outline_color?: string
+  shadow_color?: string
+  alpha?: number
+  x?: number
+  y?: number
+  in?: number
+  out?: number
+  fade_in?: number
+  fade_out?: number
+}
+
+export interface RenderOverlayInput {
+  path: string
+  offset: number
+  start: number
+  end: number
+  speed: number
+  volume: number
+  fade_in: number
+  fade_out: number
+  x: number
+  y: number
+  scale: number
+}
+
+export interface RenderTimelinePayload {
+  clips: RenderTimelineClip[]
+  audio?: RenderAudioClip[]
+  texts?: RenderTextInput[]
+  overlays?: RenderOverlayInput[]
+  video_volume?: number
+  fps: number
+  crf: number
+  encoder?: 'cpu' | 'gpu'
+  interpolate_multiplier?: number
+  title?: string
+}
+
+export interface RenderTimelineResponse {
+  status: string
+  video_path: string
+  thumbnail_path: string | null
+  duration: number | null
+  interpolated?: boolean
+  smooth_engine?: string | null
+  warning?: string | null
+}
+
+export interface RenderStartResponse { status: string; job_id: string }
+export interface RenderJobStatus {
+  status: 'running' | 'done' | 'cancelled' | 'error'
+  result: RenderTimelineResponse | null
+  error: string | null
+}
+
+export async function renderTimeline(payload: RenderTimelinePayload): Promise<RenderStartResponse> {
+  const res = await fetch(`${BACKEND_URL}/api/media/render-timeline`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+    cache: 'no-store',
+  })
+  if (!res.ok) {
+    let msg = `HTTP ${res.status}`
+    try { const d = (await res.json()) as { detail?: string }; if (d.detail) msg = d.detail } catch {}
+    throw new Error(msg)
+  }
+  return (await res.json()) as RenderStartResponse
+}
+
+export async function fetchRenderStatus(jobId: string): Promise<RenderJobStatus> {
+  const res = await fetch(`${BACKEND_URL}/api/media/render-timeline/${jobId}`, { cache: 'no-store' })
+  if (!res.ok) throw new Error(`HTTP ${res.status}`)
+  return (await res.json()) as RenderJobStatus
+}
+
+export async function cancelRender(jobId: string): Promise<{ status: string }> {
+  const res = await fetch(`${BACKEND_URL}/api/media/render-timeline/${jobId}/cancel`, { method: 'POST', cache: 'no-store' })
+  if (!res.ok) throw new Error(`HTTP ${res.status}`)
+  return (await res.json()) as Promise<{ status: string }>
+}
+
+/**
+ * ========================================
+ * Audio Assets API (เพลง/เสียงประกอบหน้าตัดต่อ)
+ * ========================================
+ */
+export interface AudioAsset {
+  path: string
+  name: string
+  duration: number
+  size_bytes: number
+  modified_at: string
+}
+
+export async function fetchAudioLibrary(): Promise<{ count: number; audio: AudioAsset[] }> {
+  const res = await fetch(`${BACKEND_URL}/api/media/audio/list`, { cache: 'no-store' })
+  if (!res.ok) throw new Error(`HTTP ${res.status}`)
+  return res.json() as Promise<{ count: number; audio: AudioAsset[] }>
+}
+
+export async function uploadAudioFile(file: File, timeoutMs = 300000): Promise<AudioAsset> {
+  const fd = new FormData()
+  fd.append('file', file)
+  const controller = new AbortController()
+  const t = setTimeout(() => controller.abort(), timeoutMs)
+  try {
+    const res = await fetch(`${BACKEND_URL}/api/media/upload-audio`, {
+      method: 'POST', body: fd, signal: controller.signal, cache: 'no-store',
+    })
+    if (!res.ok) {
+      let msg = `HTTP ${res.status}`
+      try { const d = (await res.json()) as { detail?: string }; if (d.detail) msg = d.detail } catch {}
+      throw new Error(msg)
+    }
+    const d = (await res.json()) as { path: string; name: string; duration: number; size_bytes: number }
+    return { path: d.path, name: d.name, duration: d.duration, size_bytes: d.size_bytes, modified_at: new Date().toISOString() }
+  } finally {
+    clearTimeout(t)
+  }
+}
+
+
+/**
+ * ========================================
+ * Import Media API (แบบ Premiere: ทุกกชนิดในปุ่มมเดียว)
+ * ========================================
+ */
+export interface ImportedMediaItem {
+  type: 'video' | 'image' | 'audio'
+  path: string
+  name: string
+  duration: number | null
+  thumbnail_path: string | null
+}
+
+export interface ImportMediaResponse {
+  imported: ImportedMediaItem[]
+  skipped: { name: string; reason: string }[]
+  count: number
+}
+
+export async function importMediaFiles(
+  files: File[],
+  timeoutMs = 600000
+): Promise<ImportMediaResponse> {
+  if (!files.length) return { imported: [], skipped: [], count: 0 }
+  if (files.length > 10) throw new Error('อัปโหลดได้สูงสุด 10 ไฟล์ต่อครั้ง')
+
+  const fd = new FormData()
+  for (const file of files) fd.append('files', file)
+
+  const controller = new AbortController()
+  const t = setTimeout(() => controller.abort(), timeoutMs)
+  try {
+    const res = await fetch(`${BACKEND_URL}/api/media/upload-media`, {
+      method: 'POST', body: fd, signal: controller.signal, cache: 'no-store',
+    })
+    if (!res.ok) {
+      let msg = `HTTP ${res.status}`
+      try { const d = (await res.json()) as { detail?: string }; if (d.detail) msg = d.detail } catch {}
+      throw new Error(msg)
+    }
+    return (await res.json()) as ImportMediaResponse
+  } catch (err) {
+    if (err instanceof Error && err.name === 'AbortError') {
+      throw new Error('อัปโหลดใช้เวลานานเกินกำหนด')
+    }
+    throw err instanceof Error ? err : new Error('อัปโหลดไม่สำเร็จ')
+  } finally {
+    clearTimeout(t)
+  }
+}
+
+export interface RenderAudioClip {
+  path: string
+  start: number
+  trim_in: number
+  trim_out: number
+  volume: number
+  fade_in: number
+  fade_out: number
+}
+
+export interface EncoderStatus {
+  gpu: boolean
+  reason: string
+}
+
+export async function fetchEncoderStatus(): Promise<EncoderStatus> {
+  const res = await fetch(`${BACKEND_URL}/api/media/encoder-status`, { cache: 'no-store' })
+  if (!res.ok) throw new Error(`HTTP ${res.status}`)
+  return res.json() as Promise<EncoderStatus>
+}
+
+/**
+ * ========================================
+ * Fonts API (Google Fonts cache)
+ * ========================================
+ */
+export interface FontsListResponse {
+  families: string[]
+  fonts_dir: string
+}
+
+export async function fetchFonts(): Promise<FontsListResponse> {
+  const res = await fetch(`${BACKEND_URL}/api/media/fonts`, { cache: 'no-store' })
+  if (!res.ok) throw new Error(`HTTP ${res.status}`)
+  return res.json() as Promise<FontsListResponse>
+}
+
+export async function ensureFont(family: string): Promise<{ queued: boolean; ready: boolean }> {
+  const res = await fetch(`${BACKEND_URL}/api/media/fonts/ensure`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ family }),
+    cache: 'no-store',
+  })
+  if (!res.ok) throw new Error(`HTTP ${res.status}`)
+  return res.json() as Promise<{ queued: boolean; ready: boolean }>
 }

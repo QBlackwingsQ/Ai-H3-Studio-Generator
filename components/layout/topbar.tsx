@@ -27,6 +27,7 @@ const PAGE_TITLES: Record<string, string> = {
   '/projects': 'โปรเจค',
   '/history': 'ประวัติการสร้าง',
   '/media': 'คลังมีเดีย',
+  '/editor': 'ตัดต่อวิดีโอ (H3 CUT)',
   '/frames': 'คลังเฟรม',
   '/settings': 'ตั้งค่า',
 }

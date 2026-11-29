@@ -10,6 +10,7 @@
  */
 
 import * as React from 'react'
+import Link from 'next/link'
 import {
   AlertCircle,
   CheckCircle2,
@@ -21,6 +22,7 @@ import {
   Loader2,
   Music,
   Play,
+  Scissors,
   Sparkles,
   Square,
   Trash2,
@@ -680,12 +682,21 @@ export function GenerationForm() {
     <div className="grid gap-6">
       <Card className="shadow-lg">
         <CardHeader className="border-b border-border bg-card/60 backdrop-blur">
-          <CardTitle className="flex items-center gap-3 text-xl">
-            <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-primary/10 text-primary">
-              <Clapperboard className="h-5 w-5" />
-            </span>
-            สร้างวิดีโอสั้น
-          </CardTitle>
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <CardTitle className="flex items-center gap-3 text-xl">
+              <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-primary/10 text-primary">
+                <Clapperboard className="h-5 w-5" />
+              </span>
+              สร้างวิดีโอสั้น
+            </CardTitle>
+            <Link
+              href="/editor"
+              className="inline-flex h-9 items-center gap-2 rounded-md bg-[#ffb020] px-3 text-sm font-semibold text-[#1a1209] transition-colors hover:bg-[#ffc44d]"
+            >
+              <Scissors className="h-4 w-4" />
+              ตัดต่อวิดีโอ
+            </Link>
+          </div>
           <p className="text-sm text-muted-foreground">
             ส่งงานเข้าคิว → ComfyUI รัน REF2VA/T2V/FL2VA จริง → ผลลัพธ์เป็นวิดีโอพร้อม thumbnail ในเครื่องคุณ
           </p>

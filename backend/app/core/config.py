@@ -52,6 +52,7 @@ from typing import Any
 BASE_DIR = Path(__file__).resolve().parents[3]
 BACKEND_DIR = BASE_DIR / "backend"
 CONFIG_JSON_PATH = BACKEND_DIR / "config.json"
+FONTS_DIR = BACKEND_DIR / "fonts"
 
 
 # ========================================

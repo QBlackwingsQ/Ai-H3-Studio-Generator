@@ -70,9 +70,9 @@ async def lifespan(app: FastAPI):
 
 # สร้าง FastAPI app หลัก
 app = FastAPI(
-    title="MiniMax H3 Studio Backend",
-    description="Backend สำหรับสร้างวิดีโอ AI ในเครื่อง (MiniMax H3 + ComfyUI engine)",
-    version="0.1.0",
+    title="MiniMax H3 Studio Backend_by Ton Like IT",
+    description="Backend สำหรับสร้างวิดีโอ AI ในเครื่อง (MiniMax H3 + ComfyUI engine) By Ton Like IT",
+    version="2.0",
     lifespan=lifespan,
 )
 
@@ -99,12 +99,13 @@ app.include_router(workflows.router, prefix="/api/workflows", tags=["workflows"]
 app.include_router(media.router, prefix="/api/media", tags=["media"])
 
 
-@app.get("/", summary="หน้ารากของ backend")
+@app.get("/", summary="หน้าrootของ backend")
 def root():
     """คืนข้อมูลพื้นฐานของ backend ใช้เช็คว่าบริการรันอยู่"""
     return {
         "service": "MiniMax H3 Studio Backend",
-        "version": "0.1.0",
+        "version": "2.0",
         "docs": "/docs",
-        "engine": "comfyui-ref2va",
+        "engine": "comfyui-Pika-H3",
+        "Dev": "Ton Like IT",
     }

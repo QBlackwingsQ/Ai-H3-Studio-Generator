@@ -773,8 +773,8 @@ def _ass_time(s: float) -> str:
 
 
 def _ass_escape(text: str) -> str:
-
     t = (text or "").replace("\r\n", "\n").replace("\r", "\n")
+    t = t.replace("\\", "\\\\")   # กัน \ ถูกมองเป็น escape char ของ ASS
     t = t.replace("\n", "\\N")
     t = t.replace("{", "[").replace("}", "]")
     return t
@@ -782,6 +782,27 @@ def _ass_escape(text: str) -> str:
 
 def _clampf(v: float, a: float, b: float) -> float:
     return min(b, max(a, v))
+
+def _ff_filter_path(p: Path | str) -> str:
+    path = Path(p).resolve()
+    backend_dir = config.BACKEND_DIR.resolve()
+    
+    try:
+        rel = path.relative_to(backend_dir)
+        s = str(rel).replace("\\", "/")
+    except ValueError:
+        try:
+            rel = os.path.relpath(path, backend_dir)
+            s = str(rel).replace("\\", "/")
+        except (ValueError, TypeError):
+            s = str(path).replace("\\", "/")
+            s = s.replace(":", r"\:")   # fallback: ถ้าเป็น absolute path ต้อง escape colon
+    
+    # escape single quote (ถ้ามี)
+    s = s.replace("'", r"'\''")
+    
+    # quote เผื่อ path มี space หรือ special chars
+    return f"'{s}'"
 
 
 def _build_ass(texts: list, W: int, H: int, total_dur: float) -> str:
@@ -1447,12 +1468,16 @@ def render_timeline(payload: RenderTimelinePayload) -> dict:
         if norm_texts:
             total_dur = timeline_duration
             ass_content = _build_ass(norm_texts, W, H, total_dur)
+            destination.parent.mkdir(parents=True, exist_ok=True)
             ass_tmp = destination.with_suffix(".ass")
             ass_tmp.write_text(ass_content, encoding="utf-8")
-            esc = str(ass_tmp).replace("\\", "/").replace(":", r"\:")
-            fdir = str(_FONTS_DIR).replace("\\", "/").replace(":", r"\:")
-            filters.append(f"[vout]ass={esc}:fontsdir={fdir}[vfin]")
-            video_map = "[vfin]"
+
+            has_fonts = any(_FONTS_DIR.glob("*.ttf")) or any(_FONTS_DIR.glob("*.otf"))
+            ass_opt = f"ass={_ff_filter_path(ass_tmp)}"
+            if has_fonts:
+                ass_opt += f":fontsdir={_ff_filter_path(_FONTS_DIR)}"
+            filters.append(f"{video_map}{ass_opt}[vfin]")   # ← ใช้ video_map
+            video_map = "[vfin]"                            # ← เพิ่มบรรทัดนี้!
 
     vv = max(0.0, min(2.0, float(payload.video_volume)))
     filters.append(f"[aout]volume={vv}[va]")
@@ -1540,7 +1565,13 @@ def render_timeline(payload: RenderTimelinePayload) -> dict:
         smooth_engine: str | None = None
         smooth_warning: str | None = None
         try:
-            proc = _rt_sub.Popen(cmd, stdout=_rt_sub.DEVNULL, stderr=_rt_sub.PIPE)
+            # รัน ffmpeg จาก backend/ directory เพื่อให้ relative path ทำงาน
+            proc = _rt_sub.Popen(
+                cmd,
+                stdout=_rt_sub.DEVNULL,
+                stderr=_rt_sub.PIPE,
+                cwd=config.BACKEND_DIR
+            )
             _rt_set(job_id, proc=proc)
             try:
                 _, err_b = proc.communicate(timeout=1800)
@@ -1560,6 +1591,7 @@ def render_timeline(payload: RenderTimelinePayload) -> dict:
 
             if proc.returncode != 0:
                 err = (err_b or b"").decode("utf-8", errors="replace")
+                print(f"[media] ffmpeg rc={proc.returncode} stderrท้าย:\n{err[-800:]}")
                 _cleanup(dest)
                 _cleanup_ass()
                 _rt_set(job_id, status="error", error=f"ffmpeg ล้มเหลว: {err[-600:]}", proc=None)

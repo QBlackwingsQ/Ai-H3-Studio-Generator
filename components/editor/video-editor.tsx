@@ -161,6 +161,7 @@ export function VideoEditor() {
   const duckRef = React.useRef(duck)
   const fpsRef = React.useRef(fps)
   const toolRef = React.useRef(tool)
+  const ensuredFontsRef = React.useRef<string>("")
   const trimRef = React.useRef<{ kind: 'v' | 'a' | 'o' | 't'; uid: string; side: 'in' | 'out'; startX: number; origIn: number; origOut: number; max: number; origOffset: number; speed: number } | null>(null)
   const moveRef = React.useRef<{ uid: string; startX: number; origOffset: number } | null>(null)
   const overlayMoveRef = React.useRef<{ uid: string; startX: number; origOffset: number; dur: number } | null>(null)
@@ -253,14 +254,20 @@ export function VideoEditor() {
   }, [])
   React.useEffect(() => {
     const used = Array.from(new Set(texts.map((t) => t.font)))
+    const key = used.join("|")
+    if (used.length && key !== ensuredFontsRef.current) {
+      ensuredFontsRef.current = key
+      for (const fam of used) ensureFont(fam).catch(() => {})
+    }
     if (!used.length) return
-    for (const fam of used) ensureFont(fam).catch(() => {})
     const id = `gf-${used.map((f) => f.replace(/\s+/g, '_')).join(',')}`
     if (document.getElementById(id)) return
     const link = document.createElement('link')
     link.id = id
     link.rel = 'stylesheet'
-    link.href = `https://fonts.googleapis.com/css2?${used.map((f) => `family=${f.replace(/\s+/g, '+')}:wght@400;700`).join('&')}&display=swap`
+    link.href = `https://fonts.googleapis.com/css2?${used
+      .map((f) => `family=${f.replace(/\s+/g, '+')}:wght@400;700`)
+      .join('&')}&display=swap`
     document.head.appendChild(link)
   }, [texts])
 
